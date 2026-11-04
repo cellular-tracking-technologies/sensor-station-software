@@ -227,3 +227,19 @@ jobs:
             gh release create "$TAG" -R "${{ github.repository }}" --prerelease --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md"
           fi
           echo "pre-release $TAG ready -> $URL"
+
+      - name: Trigger documentation update
+        if: startsWith(github.ref, 'refs/tags/')
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.DOCS_DISPATCH_TOKEN }}
+        run: |
+          # Notify ctt_documentation to re-knit the flashing guide with the new version.
+          # Requires a PAT with repo scope stored as DOCS_DISPATCH_TOKEN.
+          if [ -n "$GH_TOKEN" ]; then
+            gh api repos/cellular-tracking-technologies/ctt_documentation/dispatches \
+              -f event_type=new-release
+            echo "Dispatched documentation update."
+          else
+            echo "DOCS_DISPATCH_TOKEN not set — skipping dispatch. The daily cron will pick it up."
+          fi
