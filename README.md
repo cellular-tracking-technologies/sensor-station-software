@@ -245,6 +245,17 @@ logged (tag `ctt-modem-watchdog`) and appended to `events.jsonl`. The checkin sh
 the status and any events the server has not yet received under `modem_watchdog`.
 Inspect a station with `sudo ctt-modem-watchdog --status`.
 
+**Remote-access tunnel recovery.** The autossh reverse tunnel
+(`autossh-ssh-tunnel.service`) is not in this repo: Django writes it when an admin
+queues an AutoSSH script. The OTA hook `install-ssh-tunnel.sh` hardens it in place.
+It deploys [ctt-station-tunnel.conf](system/ssh/ssh_config.d/ctt-station-tunnel.conf)
+to `/etc/ssh/ssh_config.d/`, which sets `ExitOnForwardFailure yes` for the jump host.
+Without it, a refused `-R` forward (typically the jump host still holding the port
+from the session before a power cut) left ssh connected without the forward, and
+autossh never retried. It also deploys the drop-in
+[ctt-tunnel-restart.conf](system/ssh/autossh-ssh-tunnel.service.d/ctt-tunnel-restart.conf)
+(`AUTOSSH_GATETIME=0`, `Restart=always`). The hook never restarts a running tunnel.
+
 ---
 
 ## License

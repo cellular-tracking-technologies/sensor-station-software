@@ -34,6 +34,7 @@ system/
 ├── scripts/        boot scripts, OTA updater, hooks, modem/SIM/GPS/RTC helpers, cron
 │   └── hooks/      modular OTA hook orchestrator (pre-merge + post-merge drop-ins)
 ├── network/        NetworkManager connection profiles (*.nmconnection)
+├── ssh/            autossh tunnel hardening: ssh_config.d/ctt-*.conf + autossh-ssh-tunnel.service.d/ctt-*.conf
 ├── chrony/         chrony NTP config (GPS PPS + SHM refclocks)
 ├── gps/            gpsd defaults
 ├── hwclock/        hwclock-set override (skip clock set; RTC handled elsewhere)
@@ -171,6 +172,8 @@ scripts/hooks/
     ├── install-qmi-utils.sh best-effort qmicli for the watchdog's QMI probes (Quectel only;
     │                        pinned to the installed libqmi-glib5; apt list refresh max weekly)
     ├── install-scripts.sh   symlink CLIs into /usr/local/sbin (incl. ctt-modem-watchdog)
+    ├── install-ssh-tunnel.sh deploy ssh/ (ExitOnForwardFailure for the autossh tunnel +
+    │                        autossh-ssh-tunnel.service drop-in), daemon-reload, no restart
     ├── install-systemd.sh   deploy systemd units + timers, daemon-reload, enable required units
     └── install-udev.sh      deploy udev rules, udevadm reload
 ```
