@@ -1,5 +1,6 @@
 import fetch from 'node-fetch'
 import moment from 'moment'
+import { ModemWatchdogReport } from './modem-watchdog-report.js'
 class ServerApi {
   constructor() {
     this.endpoint = "https://station.internetofwildlife.com/station/v2/checkin/"
@@ -20,6 +21,8 @@ class ServerApi {
     ]
     this.sensor_data = []
     this.max_sensor_records = 100
+    // cellular watchdog status + unshipped events (system/scripts/modem-watchdog.sh)
+    this.modem_watchdog = new ModemWatchdogReport()
   }
 
   pollSensors() {
@@ -122,6 +125,10 @@ class ServerApi {
           data.sensor = this.sensor_data
           data.stats = this.filterStats(stats)
           data.blu_stats = blu_stats
+          // cellular watchdog: status + events the server has not received yet.
+          // read() never throws and returns null when the watchdog is absent.
+          const watchdog = this.modem_watchdog.read()
+          if (watchdog) data.modem_watchdog = watchdog
           // initialize server checkin
           fetch(this.endpoint, {
             method: 'POST',
@@ -133,6 +140,10 @@ class ServerApi {
               if (res.ok) {
                 // we have a successful server checkin - clear sensor data
                 this.sensor_data = []
+                // and mark the shipped watchdog events as delivered
+                if (watchdog && watchdog.events.length > 0) {
+                  this.modem_watchdog.ack(watchdog.events[watchdog.events.length - 1].seq)
+                }
                 resolve(true)
               } else {
                 // console.log('bad response', res)

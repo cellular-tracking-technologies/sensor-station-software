@@ -1,0 +1,14 @@
+[Unit]
+Description=Cellular watchdog: escalating, capped modem recovery (one check)
+# One check per activation, driven by ctt-modem-watchdog.timer. The script itself
+# skips while the operator has the modem disabled, during boot, and while
+# provisioning / another modem script runs; see system/scripts/modem-watchdog.sh.
+After=network-online.target ModemManager.service NetworkManager.service ctt-modem-provision.service station-boot.service
+
+[Service]
+Type=oneshot
+# Invoke via bash (not direct exec) so a lost executable bit can't strand it (203/EXEC).
+ExecStart=/bin/bash /lib/ctt/sensor-station-software/system/scripts/modem-watchdog.sh
+# Bounded: a stuck mmcli/qmicli/nmcli can never pile runs up (the script also flocks).
+TimeoutStartSec=8min
+Nice=10

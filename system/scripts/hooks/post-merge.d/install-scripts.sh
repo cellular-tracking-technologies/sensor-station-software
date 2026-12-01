@@ -16,6 +16,11 @@
 #
 # CLIs run as the ctt user where the command allows it (ctt is in adm/video/i2c/dialout).
 #
+# ctt-modem-watchdog: the name the hand-installed field watchdog
+# (sensor-station-diagnosing-tool/install-modem-watchdog.sh) wrote as a regular file;
+# ln -sfn replaces it, retiring that copy — its unit files share the names of the
+# ones install-systemd.sh now deploys, so they are overwritten the same way.
+#
 # Must run as root: writes to /usr/local/sbin.
 
 set -e
@@ -36,6 +41,7 @@ update-station        update-station.sh
 bash-update-station   bash-update-station.sh
 upload-station-data   upload-station-data.sh
 collect-diagnostics   collect-diagnostics.sh
+ctt-modem-watchdog    modem-watchdog.sh
 "
 
 mkdir -p "$BIN_DIR"

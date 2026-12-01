@@ -46,7 +46,7 @@ system/
 
 Units fall into three groups: native `ctt-*` daemons/oneshots that own hardware,
 the Node service units, and a few boot oneshots for modem/SIM/sensorgnome setup.
-All are deployed to `/etc/systemd/system/` by the OTA `install-systemd.sh` hook.
+All are deployed (`*.service` and `*.timer`) to `/etc/systemd/system/` by the OTA `install-systemd.sh` hook.
 
 | Unit | Type | Purpose | Ordering (`After=` / activation) |
 |------|------|---------|----------------------------------|
@@ -65,11 +65,14 @@ All are deployed to `/etc/systemd/system/` by the OTA `install-systemd.sh` hook.
 | `station-boot.service` | oneshot | Runs `modem-datapath.sh` + `provision-modem-apn.sh`: modem data-path policy + per-SIM APN selection. | `network.target`, modem manager |
 | `sensorgnome.service` | simple | Starts the companion Motus/SDR tag-detection process. | `network.target`, `station-boot` |
 | `bootcount.service` | simple | Runs `boottime_compute.sh`: links the board's sensorgnome USB-hub udev rules. | `station-boot` |
+| `ctt-modem-watchdog.service` | oneshot | One cellular-watchdog check ([`modem-watchdog.sh`](scripts/modem-watchdog.sh)): health by traffic bound to `wwan0`/`mdm0`, slow capped recovery ladder, persisted counters in `/var/lib/ctt-modem-watchdog/`. Started only by its timer. | `ModemManager`, `NetworkManager`, `ctt-modem-provision`, `station-boot` |
+| `ctt-modem-watchdog.timer` | timer | Runs the watchdog every 5 min, first run 10 min after boot. Enabled **and started** by `install-systemd.sh`. | `OnBootSec=10min`, `OnUnitActiveSec=5min` |
 
 The `install-systemd.sh` hook keeps an internal `MUST_BE_ENABLED` list and
 auto-enables the boot/identity/sensor/LED units on deploy. The `ctt-radio-driver@`
 and `ctt-blu-driver@` templates are deployed as files but are intentionally never
-enabled — udev starts their instances on demand.
+enabled — udev starts their instances on demand. Timers in `MUST_BE_ENABLED` are also started on deploy, so
+`ctt-modem-watchdog.timer` runs without waiting for a reboot.
 
 ---
 
@@ -162,10 +165,14 @@ scripts/hooks/
 ├── pre-merge.d/       drop-in dir for pre-pull work (empty)
 ├── post-merge.sh      orchestrator: runs post-merge.d/*.sh AFTER the pull
 └── post-merge.d/
-    ├── install-systemd.sh   deploy systemd units, daemon-reload, enable required units
-    ├── install-udev.sh      deploy udev rules, udevadm reload
+    ├── install-dhcp.sh      deploy dhclient hooks (mdm0 lease lifetime + route metric)
+    ├── install-native.sh    fetch + verify pinned native binaries (see below)
     ├── install-network.sh   deploy NetworkManager profiles, nmcli reload
-    └── install-native.sh    fetch + verify pinned native binaries (see below)
+    ├── install-qmi-utils.sh best-effort qmicli for the watchdog's QMI probes (Quectel only;
+    │                        pinned to the installed libqmi-glib5; apt list refresh max weekly)
+    ├── install-scripts.sh   symlink CLIs into /usr/local/sbin (incl. ctt-modem-watchdog)
+    ├── install-systemd.sh   deploy systemd units + timers, daemon-reload, enable required units
+    └── install-udev.sh      deploy udev rules, udevadm reload
 ```
 
 `post-merge.sh` runs every `*.sh` in `post-merge.d/` in lexical order. Each hook
@@ -233,3 +240,8 @@ only step needed to roll a new native binary to the fleet.
 receiver-firmware flashing (`program-radios.sh`, firmware images in
 `radios/fw/`), device inventory (`list-devices.sh`), data/credential cleanup
 helpers, and the `cron/` hourly/daily stubs.
+
+`modem-watchdog.sh` is the cellular watchdog that `ctt-modem-watchdog.timer` runs.
+See the root README's *Cellular watchdog* paragraph for its rules. It is also a CLI
+(`ctt-modem-watchdog --status | --snapshot | --dry-run | --reset-counters`), and
+`CTT_WD_*` environment overrides exist for testing.

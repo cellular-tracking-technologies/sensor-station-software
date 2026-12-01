@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the cellular watchdog every 5 minutes (first run 10 min after boot)
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

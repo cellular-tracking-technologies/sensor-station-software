@@ -199,6 +199,52 @@ It no-ops when a modem is already present or the operator disable marker is set,
 and needs no ON_OFF# pin on modems that self-power. Verified on v3r3, v3r0, and a
 Telit-on-V2 board (all use GPIO 23).
 
+**Cellular watchdog (Quectel + Telit).** [`ctt-modem-watchdog.timer`](system/systemd/ctt-modem-watchdog.timer)
+runs [modem-watchdog.sh](system/scripts/modem-watchdog.sh) every 5 min (first run
+10 min after boot). It judges health by real traffic **bound to the cellular
+interface** (`ping -I` / `curl --interface` on `wwan0` or `mdm0`), never link state.
+If cellular fails but the station is online over Ethernet/Wi-Fi it records a
+`standby` event and does nothing. When the station is offline it walks a slow
+ladder, re-checking between steps with a backoff that doubles each cycle (max 4 h):
+data path (Quectel: `nmcli` profile bounce; Telit: `ctt-modem-ecm-up`; no modem on
+the bus: reset its last-known USB hub port, saved in the state file whenever the modem
+is seen, then `ctt-modem-wake`, which covers both a modem that fell off the bus while
+powered and a Telit in ON_OFF# shutdown) → restart ModemManager → modem reset (Quectel
+`AT+CFUN=1,1` when its AT port answers, otherwise a USB port reset) → USB reset →
+reboot. Reboots are capped (1 per 6 h, 2 per 24 h, not before 1 h uptime, not with an
+unset clock) with counters persisted in `/var/lib/ctt-modem-watchdog/`. Past the cap
+it keeps doing USB resets. A new boot restarts the ladder at the bottom but keeps the
+open outage, so the first passing check after a reboot records `recovered` with the
+outage length. Each check also reads the network type ModemManager reports and maps it
+to a generation (`lte`, `lte-cat-m`, `lte-nb-iot` 4G; `umts`, `hsdpa`, `hsupa`, `hspa`,
+`hspa-plus`, `evdo*` 3G; `gsm`, `gprs`, `edge`, `1xrtt` 2G; `5gnr` 5G; anything else
+`other`). A generation change that holds for two checks in a row records a `tech-changed`
+event naming both generations and the exact types; a sub-mode change within one generation
+is only logged. `status.json` carries `tech` (exact) and `tech_family`. The Telit on ECM
+reports no type (`--`) and is LTE-only, so it never logs one. On a Quectel, before each
+of steps 1–4 it also checks the radio settings the modem keeps in its own memory, which
+no reset or reboot clears: if the network mode is not the widest supported one with the
+newest generation preferred (on the EC25, `allowed: 3g, 4g; preferred: 4g`), or fewer
+bands are enabled than supported, it puts them back with `mmcli -m any
+--set-allowed-modes / --set-preferred-mode / --set-current-bands=any` (falling back to
+`AT+QCFG="nwscanmode",0,1` when ModemManager does not answer). It logs the change in
+plain words ("modem network mode is 3G only (allowed: 3g; preferred: none); setting it
+to 3G+4G, 4G (LTE) preferred") and records a `radio-config-restored` event with the old
+and new values. A modem left locked to 3G finds no US 3G network and never registers
+otherwise. A healthy station is never touched, and `/etc/ctt/modem-radio-config` keeps
+a deliberate setting. Before every step it
+saves a modem-state snapshot to
+`/var/log/ctt-modem-watchdog/`: AT, registration, network type and `qmicli` on a
+Quectel; MM state, bearer and the module gateway on a Telit, whose AT port belongs to
+ModemManager. It does nothing while `/etc/ctt/modem-disabled` is set, in the first
+15 min of boot, or while provisioning or another modem script runs. Outside those
+times it also keeps ModemManager running: if the unit is enabled but `inactive` or
+`failed`, it starts it and records an `mm-started` event (once per episode). A Telit
+passes traffic without ModemManager, so the ladder alone would never notice. Every action is
+logged (tag `ctt-modem-watchdog`) and appended to `events.jsonl`. The checkin ships
+the status and any events the server has not yet received under `modem_watchdog`.
+Inspect a station with `sudo ctt-modem-watchdog --status`.
+
 ---
 
 ## License
