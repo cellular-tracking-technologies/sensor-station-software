@@ -215,8 +215,9 @@ reboot. Reboots are capped (1 per 6 h, 2 per 24 h, not before 1 h uptime, not wi
 unset clock) with counters persisted in `/var/lib/ctt-modem-watchdog/`. Past the cap
 it keeps doing USB resets. A new boot restarts the ladder at the bottom but keeps the
 open outage, so the first passing check after a reboot records `recovered` with the
-outage length. Each check also reads the network type ModemManager reports and maps it
-to a generation (`lte`, `lte-cat-m`, `lte-nb-iot` 4G; `umts`, `hsdpa`, `hsupa`, `hspa`,
+outage length, even if some checks after the reboot failed first. A single failed check
+that never reached the first recovery step logs neither `outage` nor `recovered`. Each
+check also reads the network type ModemManager reports and maps it to a generation (`lte`, `lte-cat-m`, `lte-nb-iot` 4G; `umts`, `hsdpa`, `hsupa`, `hspa`,
 `hspa-plus`, `evdo*` 3G; `gsm`, `gprs`, `edge`, `1xrtt` 2G; `5gnr` 5G; anything else
 `other`). A generation change that holds for two checks in a row records a `tech-changed`
 event naming both generations and the exact types; a sub-mode change within one generation

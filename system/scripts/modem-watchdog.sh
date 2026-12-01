@@ -746,9 +746,12 @@ main() {
     if [ "$S_fails" -ge "$FAILS_BEFORE_ACTION" ] || [ "$S_level" -gt 0 ]; then
       probe_state
       event recovered "cellular restored after $S_fails failed checks, outage $(( S_outage_start > 0 ? (n - S_outage_start) / 60 : 0 )) min; last step: ${S_last_action:-none}"
-    elif [ "$S_outage_start" -gt 0 ] && [ "$S_fails" -eq 0 ]; then
+    elif [ "$S_outage_start" -gt 0 ] && [ -n "$S_last_action" ]; then
       # an outage was open when the station rebooted (the new-boot branch zeroes the fail
-      # count but keeps outage_start and last_action): close it now
+      # count but keeps outage_start and last_action): close it now. The fail count may
+      # already be 1 here (the first check after the boot failed, this one passes), so
+      # key on last_action, not on fails: it is set only once the outage was logged and
+      # a step ran, which a one-check blip (fails=1, no step) never reaches.
       probe_state
       if [ "$S_last_action" = reboot ]; then
         event recovered "cellular restored after the watchdog reboot, outage $(( (n - S_outage_start) / 60 )) min; last step: reboot"
